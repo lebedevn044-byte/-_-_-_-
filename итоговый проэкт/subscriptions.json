@@ -1,0 +1,9 @@
+[
+  {
+    "id": 1,
+    "service_name": "sber",
+    "cost": 200.0,
+    "payment_date": "2026-05-20",
+    "periodicity": "monthly"
+  }
+]

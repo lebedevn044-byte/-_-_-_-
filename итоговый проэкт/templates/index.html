@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Менеджер подписок</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .header {
+            background: #4a90d9;
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        .card {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        input, select, button {
+            padding: 10px;
+            margin: 5px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+        button {
+            background: #4a90d9;
+            color: white;
+            border: none;
+            cursor: pointer;
+            padding: 10px 20px;
+        }
+        button:hover {
+            background: #357abd;
+        }
+        button.danger {
+            background: #e74c3c;
+        }
+        .subscription-item {
+            background: #f8f9fa;
+            padding: 15px;
+            margin: 10px 0;
+            border-radius: 8px;
+            border-left: 4px solid #4a90d9;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .subscription-info {
+            flex: 1;
+        }
+        .subscription-info h3 {
+            margin: 0 0 5px 0;
+            color: #333;
+        }
+        .subscription-info p {
+            margin: 3px 0;
+            color: #666;
+        }
+        .yearly-cost {
+            color: #4a90d9;
+            font-weight: bold;
+        }
+        .upcoming {
+            background: #fff3cd;
+            border-left: 4px solid #ffc107;
+        }
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 15px;
+        }
+        .stat-box {
+            background: #4a90d9;
+            color: white;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+        }
+        .stat-box h3 {
+            margin: 0 0 5px 0;
+            font-size: 14px;
+            opacity: 0.9;
+        }
+        .stat-box p {
+            margin: 0;
+            font-size: 24px;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>📋 Менеджер домашних подписок</h1>
+    </div>
+
+    <div class="stats">
+        <div class="stat-box">
+            <h3>Расходы в месяц</h3>
+            <p id="monthlyTotal">0 ₽</p>
+        </div>
+        <div class="stat-box">
+            <h3>Ближайшие списания</h3>
+            <p id="upcomingCount">0</p>
+        </div>
+    </div>
+
+    <div class="card" id="upcomingBlock" style="display:none;">
+        <h2>⚠️ Спишутся в ближайшие 3 дня</h2>
+        <div id="upcomingList"></div>
+    </div>
+
+    <div class="card">
+        <h2>➕ Добавить подписку</h2>
+        <form id="addForm">
+            <input type="text" id="name" placeholder="Название сервиса" required>
+            <input type="number" id="cost" placeholder="Стоимость (₽)" step="0.01" required>
+            <input type="date" id="date" required>
+            <select id="period">
+                <option value="monthly">Раз в месяц</option>
+                <option value="yearly">Раз в год</option>
+            </select>
+            <button type="submit">Добавить</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <h2>📱 Мои подписки</h2>
+        <div id="subscriptionsList">
+            <p style="text-align:center; color:#999;">Нет подписок</p>
+        </div>
+    </div>
+
+    <script>
+        // Загрузка данных при открытии
+        loadSubscriptions();
+
+        // Обработчик формы
+        document.getElementById('addForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            addSubscription();
+        });
+
+        function loadSubscriptions() {
+            fetch('/api/subscriptions')
+                .then(response => response.json())
+                .then(data => {
+                    displaySubscriptions(data.subscriptions);
+                    displayUpcoming(data.upcoming);
+                    document.getElementById('monthlyTotal').textContent = data.monthly_total + ' ₽';
+                    document.getElementById('upcomingCount').textContent = data.upcoming.length;
+                })
+                .catch(error => {
+                    console.error('Ошибка:', error);
+                    alert('Ошибка загрузки данных!');
+                });
+        }
+
+        function displaySubscriptions(subscriptions) {
+            const container = document.getElementById('subscriptionsList');
+            
+            if (!subscriptions || subscriptions.length === 0) {
+                container.innerHTML = '<p style="text-align:center; color:#999;">Нет подписок</p>';
+                return;
+            }
+
+            let html = '';
+            subscriptions.forEach(sub => {
+                html += `
+                    <div class="subscription-item">
+                        <div class="subscription-info">
+                            <h3>${sub.service_name}</h3>
+                            <p>Стоимость: ${sub.cost} ₽ (${sub.periodicity === 'monthly' ? 'ежемесячно' : 'ежегодно'})</p>
+                            <p>Следующее списание: ${sub.next_payment}</p>
+                            <p class="yearly-cost">Годовая стоимость: ${sub.yearly_cost} ₽</p>
+                        </div>
+                        <button class="danger" onclick="deleteSubscription(${sub.id})">Удалить</button>
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+        }
+
+        function displayUpcoming(upcoming) {
+            const block = document.getElementById('upcomingBlock');
+            const list = document.getElementById('upcomingList');
+            
+            if (!upcoming || upcoming.length === 0) {
+                block.style.display = 'none';
+                return;
+            }
+
+            block.style.display = 'block';
+            let html = '';
+            upcoming.forEach(sub => {
+                html += `
+                    <div class="subscription-item upcoming">
+                        <div class="subscription-info">
+                            <h3>${sub.service_name}</h3>
+                            <p>Спишется: ${sub.cost} ₽</p>
+                            <p>Дата: ${sub.next_payment}</p>
+                        </div>
+                    </div>
+                `;
+            });
+            list.innerHTML = html;
+        }
+
+        function addSubscription() {
+            const data = {
+                service_name: document.getElementById('name').value,
+                cost: parseFloat(document.getElementById('cost').value),
+                payment_date: document.getElementById('date').value,
+                periodicity: document.getElementById('period').value
+            };
+
+            fetch('/api/subscriptions', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            })
+            .then(response => response.json())
+            .then(result => {
+                if (result.error) {
+                    alert(result.error);
+                } else {
+                    document.getElementById('addForm').reset();
+                    loadSubscriptions();
+                }
+            })
+            .catch(error => {
+                console.error('Ошибка:', error);
+                alert('Ошибка при добавлении!');
+            });
+        }
+
+        function deleteSubscription(id) {
+            if (confirm('Удалить подписку?')) {
+                fetch('/api/subscriptions/' + id, {
+                    method: 'DELETE'
+                })
+                .then(() => loadSubscriptions())
+                .catch(error => {
+                    console.error('Ошибка:', error);
+                    alert('Ошибка при удалении!');
+                });
+            }
+        }
+    </script>
+</body>
+</html>
